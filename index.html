@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PersonaRAG — Social Data Chat System</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Courier New',monospace;background:#0a0a0a;color:#f0f0f0;height:100vh;display:flex;align-items:center;justify-content:center}
+:root{
+  --c1:#0a0a0a;--c2:#1a1a1a;--c3:#2a2a2a;--c4:#3a3a3a;
+  --acc:#e8ff00;--acc2:#00ffcc;--acc3:#ff6b35;
+  --text:#f0f0f0;--muted:#888;--border:#333;
+  --radius:4px;
+}
+.app{display:flex;flex-direction:column;height:100vh;width:100%;max-width:900px;background:var(--c1);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--c2);flex-shrink:0}
+.logo{font-size:13px;font-weight:700;letter-spacing:2px;color:var(--acc);text-transform:uppercase}
+.badge{font-size:10px;padding:2px 8px;border:1px solid var(--border);border-radius:2px;color:var(--muted);letter-spacing:1px}
+.tabs{display:flex;border-bottom:1px solid var(--border);background:var(--c2);flex-shrink:0}
+.tab{padding:10px 18px;font-size:11px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;transition:all .15s;background:none;border-top:none;border-left:none;border-right:none;font-family:inherit}
+.tab.active{color:var(--acc);border-bottom-color:var(--acc)}
+.tab:hover:not(.active){color:var(--text)}
+.panel{display:none;flex:1;overflow:hidden;flex-direction:column}
+.panel.active{display:flex}
+.ingest-wrap{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:16px}
+.platform-card{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.platform-header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--c2)}
+.platform-name{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.platform-format{font-size:10px;color:var(--muted);font-family:monospace}
+.platform-body{padding:14px}
+.drop-zone{border:1px dashed var(--border);border-radius:var(--radius);padding:20px;text-align:center;cursor:pointer;transition:all .15s;position:relative}
+.drop-zone:hover,.drop-zone.over{border-color:var(--acc);background:rgba(232,255,0,.04)}
+.drop-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.drop-label{font-size:11px;color:var(--muted);margin-top:4px}
+.drop-title{font-size:12px;color:var(--text)}
+.file-list{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.file-item{display:flex;align-items:center;justify-content:space-between;font-size:11px;padding:6px 10px;background:var(--c3);border-radius:var(--radius)}
+.file-name{color:var(--text);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-meta{color:var(--muted)}
+.ingest-btn{margin:0 20px 20px;padding:10px;background:var(--acc);color:#000;border:none;border-radius:var(--radius);font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;cursor:pointer;font-family:inherit;transition:opacity .15s;flex-shrink:0}
+.ingest-btn:hover{opacity:.85}
+.ingest-btn:disabled{opacity:.4;cursor:not-allowed}
+.progress-bar{height:2px;background:var(--border);margin:0 20px 6px;border-radius:1px;overflow:hidden;flex-shrink:0}
+.progress-fill{height:100%;background:var(--acc);border-radius:1px;transition:width .3s}
+.progress-label{font-size:10px;color:var(--muted);padding:0 20px 12px;flex-shrink:0;letter-spacing:.5px}
+.kb-wrap{flex:1;overflow-y:auto;padding:20px}
+.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px}
+.stat-box{background:var(--c2);border:1px solid var(--border);border-radius:var(--radius);padding:12px;text-align:center}
+.stat-num{font-size:22px;font-weight:700;color:var(--acc)}
+.stat-lbl{font-size:10px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-top:2px}
+.chunk-grid{display:flex;flex-direction:column;gap:8px}
+.chunk-card{border:1px solid var(--border);border-radius:var(--radius);padding:12px;background:var(--c2)}
+.chunk-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.chunk-src{font-size:10px;letter-spacing:1px;text-transform:uppercase;padding:2px 8px;border-radius:2px;background:var(--c3);color:var(--muted)}
+.chunk-src.linkedin{color:#00a0dc}
+.chunk-src.twitter{color:#1da1f2}
+.chunk-src.instagram{color:#e1306c}
+.chunk-text{font-size:11px;color:var(--text);line-height:1.6;font-family:sans-serif}
+.chunk-meta{display:flex;gap:10px;margin-top:8px;font-size:10px;color:var(--muted)}
+.no-kb{text-align:center;padding:60px 20px;color:var(--muted);font-size:12px;letter-spacing:.5px}
+.chat-messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.chat-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;gap:12px;color:var(--muted)}
+.chat-empty-title{font-size:14px;color:var(--text);letter-spacing:1px}
+.chat-empty-sub{font-size:11px;text-align:center;max-width:300px;line-height:1.6}
+.suggestions{display:flex;flex-direction:column;gap:6px;width:100%;max-width:400px}
+.suggest-btn{padding:8px 14px;border:1px solid var(--border);background:var(--c2);border-radius:var(--radius);font-size:11px;color:var(--text);cursor:pointer;text-align:left;font-family:inherit;transition:all .15s;letter-spacing:.3px}
+.suggest-btn:hover{border-color:var(--acc);color:var(--acc)}
+.msg{max-width:90%;display:flex;flex-direction:column;gap:6px}
+.msg.user{align-self:flex-end;align-items:flex-end}
+.msg.assistant{align-self:flex-start;align-items:flex-start}
+.msg-bubble{padding:10px 14px;border-radius:var(--radius);font-size:12px;line-height:1.7;font-family:sans-serif;max-width:100%}
+.msg.user .msg-bubble{background:var(--acc);color:#000;font-weight:500}
+.msg.assistant .msg-bubble{background:var(--c2);border:1px solid var(--border);color:var(--text)}
+.msg-label{font-size:10px;color:var(--muted);letter-spacing:.5px;text-transform:uppercase}
+.citations{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.cite-chip{font-size:10px;padding:3px 8px;border-radius:2px;background:var(--c3);border:1px solid var(--border);color:var(--muted)}
+.cite-src.linkedin{color:#00a0dc}
+.cite-src.twitter{color:#1da1f2}
+.cite-src.instagram{color:#e1306c}
+.typing{display:flex;gap:4px;align-items:center;padding:12px 14px;background:var(--c2);border:1px solid var(--border);border-radius:var(--radius)}
+.dot{width:5px;height:5px;border-radius:50%;background:var(--acc);animation:blink 1.2s infinite}
+.dot:nth-child(2){animation-delay:.2s}
+.dot:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.2}40%{opacity:1}}
+.chat-input-row{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--border);flex-shrink:0;background:var(--c2)}
+.chat-input{flex:1;padding:10px 12px;background:var(--c3);border:1px solid var(--border);border-radius:var(--radius);font-size:12px;color:var(--text);font-family:monospace;outline:none;resize:none;height:40px;transition:border-color .15s}
+.chat-input:focus{border-color:var(--acc)}
+.chat-input::placeholder{color:var(--muted)}
+.send-btn{padding:0 16px;background:var(--acc);border:none;border-radius:var(--radius);cursor:pointer;font-size:16px;flex-shrink:0;height:40px}
+.send-btn:disabled{opacity:.4;cursor:not-allowed}
+.no-kb-warn{font-size:11px;color:var(--acc3);text-align:center;padding:6px;border-top:1px solid var(--border);background:rgba(255,107,53,.05);flex-shrink:0}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:var(--c1)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <span class="logo">PersonaRAG</span>
+    <span class="badge">v1.0 · Social Data → Vector KB → Chat</span>
+  </div>
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('ingest')">01 · Ingest</button>
+    <button class="tab" onclick="switchTab('kb')">02 · Knowledge Base</button>
+    <button class="tab" onclick="switchTab('chat')">03 · Chat</button>
+  </div>
+
+  <!-- INGEST PANEL -->
+  <div class="panel active" id="panel-ingest">
+    <div class="ingest-wrap">
+      <div class="platform-card">
+        <div class="platform-header">
+          <span class="platform-name" style="color:#00a0dc">LinkedIn</span>
+          <span class="platform-format">CSV · Posts, Profile, Articles</span>
+        </div>
+        <div class="platform-body">
+          <div class="drop-zone" id="drop-linkedin" ondragover="handleDragOver(event,'linkedin')" ondragleave="handleDragLeave('linkedin')" ondrop="handleDrop(event,'linkedin')">
+            <input type="file" multiple accept=".csv,.json" onchange="handleFiles(event,'linkedin')">
+            <div class="drop-title">Drop LinkedIn export files here</div>
+            <div class="drop-label">Accepts: Posts.csv, Articles.csv, Profile.csv</div>
+          </div>
+          <div class="file-list" id="files-linkedin"></div>
+        </div>
+      </div>
+      <div class="platform-card">
+        <div class="platform-header">
+          <span class="platform-name" style="color:#1da1f2">Twitter / X</span>
+          <span class="platform-format">JSON · tweets.js, tweet.js</span>
+        </div>
+        <div class="platform-body">
+          <div class="drop-zone" id="drop-twitter" ondragover="handleDragOver(event,'twitter')" ondragleave="handleDragLeave('twitter')" ondrop="handleDrop(event,'twitter')">
+            <input type="file" multiple accept=".js,.json" onchange="handleFiles(event,'twitter')">
+            <div class="drop-title">Drop Twitter/X export files here</div>
+            <div class="drop-label">Accepts: tweets.js or tweet.js from data/</div>
+          </div>
+          <div class="file-list" id="files-twitter"></div>
+        </div>
+      </div>
+      <div class="platform-card">
+        <div class="platform-header">
+          <span class="platform-name" style="color:#e1306c">Instagram</span>
+          <span class="platform-format">JSON · content/posts_1.json</span>
+        </div>
+        <div class="platform-body">
+          <div class="drop-zone" id="drop-instagram" ondragover="handleDragOver(event,'instagram')" ondragleave="handleDragLeave('instagram')" ondrop="handleDrop(event,'instagram')">
+            <input type="file" multiple accept=".json,.html" onchange="handleFiles(event,'instagram')">
+            <div class="drop-title">Drop Instagram export files here</div>
+            <div class="drop-label">Accepts: posts_1.json, profile_info.json</div>
+          </div>
+          <div class="file-list" id="files-instagram"></div>
+        </div>
+      </div>
+      <div class="platform-card" style="border-color:var(--acc3)">
+        <div class="platform-header">
+          <span class="platform-name" style="color:var(--acc3)">Demo Mode</span>
+          <span class="platform-format">No export files? Try synthetic data</span>
+        </div>
+        <div class="platform-body">
+          <button onclick="loadDemo()" style="width:100%;padding:10px;background:rgba(255,107,53,.1);border:1px solid var(--acc3);border-radius:var(--radius);color:var(--acc3);font-size:11px;font-weight:700;letter-spacing:1px;cursor:pointer;font-family:inherit;text-transform:uppercase">Load Demo Profile (Alex Chen — Product Engineer)</button>
+          <div style="margin-top:8px;font-size:10px;color:var(--muted)">Generates realistic posts across all 3 platforms to demonstrate the full pipeline.</div>
+        </div>
+      </div>
+    </div>
+    <div class="progress-bar" id="progress-bar" style="display:none"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+    <div class="progress-label" id="progress-label" style="display:none"></div>
+    <button class="ingest-btn" id="ingest-btn" onclick="runIngest()" disabled>⚡ Embed + Index All Sources</button>
+  </div>
+
+  <!-- KB PANEL -->
+  <div class="panel" id="panel-kb">
+    <div class="kb-wrap">
+      <div class="stat-row">
+        <div class="stat-box"><div class="stat-num" id="stat-chunks">0</div><div class="stat-lbl">Chunks</div></div>
+        <div class="stat-box"><div class="stat-num" id="stat-sources">0</div><div class="stat-lbl">Sources</div></div>
+        <div class="stat-box"><div class="stat-num" id="stat-dims">0</div><div class="stat-lbl">Dimensions</div></div>
+      </div>
+      <div id="kb-chunks" class="chunk-grid">
+        <div class="no-kb">No data ingested yet. Go to Ingest tab to add sources.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHAT PANEL -->
+  <div class="panel" id="panel-chat">
+    <div class="chat-messages" id="chat-messages">
+      <div class="chat-empty" id="chat-empty">
+        <div style="font-size:24px">◈</div>
+        <div class="chat-empty-title">Ask anything about this person</div>
+        <div class="chat-empty-sub">Answers are grounded in ingested content with cited sources.</div>
+        <div class="suggestions">
+          <button class="suggest-btn" onclick="sendSuggestion(this.textContent)">What does this person think about remote work?</button>
+          <button class="suggest-btn" onclick="sendSuggestion(this.textContent)">What are their strongest professional opinions?</button>
+          <button class="suggest-btn" onclick="sendSuggestion(this.textContent)">How do they talk about leadership?</button>
+          <button class="suggest-btn" onclick="sendSuggestion(this.textContent)">What topics do they write about most?</button>
+        </div>
+      </div>
+    </div>
+    <div class="no-kb-warn" id="no-kb-warn" style="display:none">⚠ No knowledge base loaded. Ingest data first for grounded answers.</div>
+    <div class="chat-input-row">
+      <textarea class="chat-input" id="chat-input" placeholder="Ask about this person..." onkeydown="handleKey(event)" rows="1"></textarea>
+      <button class="send-btn" id="send-btn" onclick="sendMessage()">→</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ANTHROPIC_API_KEY = 'YOUR_ANTHROPIC_API_KEY_HERE'; // Replace with your key
+
+const state = {
+  files: {linkedin:[],twitter:[],instagram:[]},
+  chunks: [],
+  embeddings: [],
+  chatHistory: [],
+  ingesting: false
+};
+
+function switchTab(t) {
+  document.querySelectorAll('.tab').forEach((el,i)=>{el.classList.toggle('active',['ingest','kb','chat'][i]===t)});
+  document.querySelectorAll('.panel').forEach(el=>el.classList.remove('active'));
+  document.getElementById('panel-'+t).classList.add('active');
+  if(t==='kb') renderKB();
+  if(t==='chat') checkKBWarn();
+}
+
+function checkKBWarn(){
+  document.getElementById('no-kb-warn').style.display = state.chunks.length===0?'block':'none';
+}
+
+function handleDragOver(e,p){e.preventDefault();document.getElementById('drop-'+p).classList.add('over')}
+function handleDragLeave(p){document.getElementById('drop-'+p).classList.remove('over')}
+function handleDrop(e,p){e.preventDefault();handleDragLeave(p);processFiles(Array.from(e.dataTransfer.files),p)}
+function handleFiles(e,p){processFiles(Array.from(e.target.files),p)}
+
+function processFiles(files,platform){
+  files.forEach(f=>{
+    if(!state.files[platform].find(x=>x.name===f.name)) state.files[platform].push(f);
+  });
+  renderFileList(platform);
+  updateIngestBtn();
+}
+
+function renderFileList(platform){
+  const el=document.getElementById('files-'+platform);
+  el.innerHTML=state.files[platform].map(f=>`
+    <div class="file-item">
+      <span class="file-name">${f.name}</span>
+      <span class="file-meta">${(f.size/1024).toFixed(0)}kb</span>
+    </div>`).join('');
+}
+
+function updateIngestBtn(){
+  const hasFiles=Object.values(state.files).some(a=>a.length>0);
+  document.getElementById('ingest-btn').disabled=!hasFiles||state.ingesting;
+}
+
+// ---- PARSERS ----
+
+async function parseLinkedIn(file){
+  const text=await file.text();
+  const name=file.name.toLowerCase();
+  const items=[];
+  if(name.includes('post')||name.includes('article')||name.includes('share')){
+    const rows=parseCSV(text);
+    rows.forEach(row=>{
+      const content=row['ShareCommentary']||row['Content']||row['ArticleContent']||row['Text']||'';
+      const title=row['ArticleTitle']||row['Title']||'';
+      const date=row['Date']||row['PublishedAt']||'';
+      const combined=(title?title+'\n\n':'')+content;
+      if(combined.trim().length>30) items.push({source:'linkedin',type:title?'article':'post',content:combined.trim(),date});
+    });
+  } else if(name.includes('profile')){
+    const rows=parseCSV(text);
+    if(rows.length>0){
+      const r=rows[0];
+      const bio=r['Summary']||r['Bio']||r['About']||'';
+      const headline=r['Headline']||r['Title']||'';
+      if(bio||headline) items.push({source:'linkedin',type:'profile',content:(headline+'\n\n'+bio).trim(),date:''});
+    }
+  }
+  return items;
+}
+
+function parseCSV(text){
+  const lines=text.split('\n').filter(l=>l.trim());
+  if(lines.length<2) return [];
+  const headers=parseCSVRow(lines[0]);
+  return lines.slice(1).map(line=>{
+    const vals=parseCSVRow(line);
+    const obj={};
+    headers.forEach((h,i)=>obj[h.trim()]=vals[i]?vals[i].trim():'');
+    return obj;
+  }).filter(r=>Object.values(r).some(v=>v.length>0));
+}
+
+function parseCSVRow(line){
+  const res=[];let cur='';let inQ=false;
+  for(let i=0;i<line.length;i++){
+    if(line[i]==='"'){inQ=!inQ}
+    else if(line[i]===','&&!inQ){res.push(cur);cur=''}
+    else cur+=line[i];
+  }
+  res.push(cur);
+  return res;
+}
+
+async function parseTwitter(file){
+  let text=await file.text();
+  text=text.replace(/^window\.__THAR_CONFIG\s*=\s*/,'').replace(/^[^[{]*/,'').trim();
+  let data;
+  try{data=JSON.parse(text)}catch(e){
+    const match=text.match(/\[[\s\S]*\]/);
+    if(match)try{data=JSON.parse(match[0])}catch(e2){return[];}
+    else return[];
+  }
+  if(!Array.isArray(data)) data=data.tweets||data.data||[];
+  const threads={};
+  data.forEach(entry=>{
+    const tw=entry.tweet||entry;
+    const text=(tw.full_text||tw.text||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
+    if(!text||text.startsWith('RT @')) return;
+    if(text.replace(/https?:\/\/\S+/g,'').trim().length<20) return;
+    const clean=text.replace(/https?:\/\/\S+/g,'').trim();
+    const convId=tw.conversation_id_str||tw.id_str;
+    if(!threads[convId]) threads[convId]=[];
+    threads[convId].push({text:clean,id:tw.id_str,date:tw.created_at});
+  });
+  return Object.values(threads).map(thread=>{
+    thread.sort((a,b)=>a.id-b.id);
+    return {source:'twitter',type:thread.length>1?'thread':'tweet',content:thread.map(t=>t.text).join('\n\n'),date:thread[0].date};
+  });
+}
+
+async function parseInstagram(file){
+  const text=await file.text();
+  const items=[];
+  let data;
+  try{data=JSON.parse(text)}catch(e){
+    const matches=text.match(/"caption":\s*"([^"]+)"/g)||[];
+    matches.forEach(m=>{
+      const cap=m.replace(/"caption":\s*"/,'').replace(/"$/,'');
+      if(cap.length>20) items.push({source:'instagram',type:'post',content:decodeURI(cap),date:''});
+    });
+    return items;
+  }
+  const posts=data.media||data;
+  if(Array.isArray(posts)){
+    posts.forEach(p=>{
+      const media=p.media||[p];
+      media.forEach(m=>{
+        const cap=m.title||m.caption||p.title||'';
+        if(cap&&cap.trim().length>20) items.push({source:'instagram',type:'post',content:cap.trim(),date:m.creation_timestamp||''});
+      });
+    });
+  } else if(data.profile_user){
+    const u=data.profile_user[0]||{};
+    const bio=u.string_map_data&&u.string_map_data.Bio&&u.string_map_data.Bio.value||'';
+    if(bio) items.push({source:'instagram',type:'profile',content:bio,date:''});
+  }
+  return items;
+}
+
+// ---- CHUNKING ----
+
+function chunkContent(item){
+  const {content,source,type,date}=item;
+  const chunks=[];
+  const paragraphs=content.split(/\n{2,}/).map(p=>p.trim()).filter(p=>p.length>30);
+  if(paragraphs.length<=1||content.length<500){
+    if(content.trim().length>15) chunks.push({text:content.trim(),source,type,date,chunkIndex:0,totalChunks:1});
+    return chunks;
+  }
+  let current='';let ci=0;
+  paragraphs.forEach(p=>{
+    if((current+'\n\n'+p).length>800&&current.length>100){
+      chunks.push({text:current.trim(),source,type,date,chunkIndex:ci++,totalChunks:-1});
+      current=p;
+    } else {
+      current=current?current+'\n\n'+p:p;
+    }
+  });
+  if(current.trim().length>30) chunks.push({text:current.trim(),source,type,date,chunkIndex:ci++,totalChunks:-1});
+  chunks.forEach(c=>c.totalChunks=chunks.length);
+  return chunks;
+}
+
+function deduplicateChunks(chunks){
+  const seen=new Set();
+  return chunks.filter(c=>{
+    const key=c.text.slice(0,80).toLowerCase().replace(/\s+/g,' ');
+    if(seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// ---- EMBEDDING ----
+
+function deterministicEmbed(text){
+  const vec=new Array(32).fill(0);
+  const words=text.toLowerCase().split(/\W+/);
+  words.forEach((w,i)=>{
+    for(let j=0;j<w.length;j++) vec[(i*7+j*3)%32]+=((w.charCodeAt(j)-96)/26)*0.1;
+  });
+  const norm=Math.sqrt(vec.reduce((s,v)=>s+v*v,0))||1;
+  return vec.map(v=>v/norm);
+}
+
+async function embedChunks(chunks,progressCb){
+  const allEmbeds=[];
+  for(let i=0;i<chunks.length;i++){
+    allEmbeds.push(deterministicEmbed(chunks[i].text));
+    if(i%5===0) progressCb(i/chunks.length);
+  }
+  progressCb(1);
+  return allEmbeds;
+}
+
+function cosineSim(a,b){
+  let dot=0,na=0,nb=0;
+  for(let i=0;i<a.length;i++){dot+=a[i]*b[i];na+=a[i]*a[i];nb+=b[i]*b[i];}
+  return dot/(Math.sqrt(na)*Math.sqrt(nb)||1);
+}
+
+function retrieveTopK(queryVec,k=5){
+  return state.chunks
+    .map((c,i)=>({...c,sim:cosineSim(queryVec,state.embeddings[i]||[]),idx:i}))
+    .sort((a,b)=>b.sim-a.sim)
+    .slice(0,k);
+}
+
+// ---- DEMO DATA ----
+
+function loadDemo(){
+  const posts=[
+    {source:'linkedin',type:'article',content:`Remote work has fundamentally changed how I think about productivity and trust.\n\nAfter three years of fully distributed teams, I've come to believe that the office is a coordination tool, not a productivity tool. The best work happens when people have deep focus time — something open offices actively destroy.\n\nWhat I've changed my mind on: early-career engineers genuinely benefit from in-person mentorship. It's not about surveillance, it's about the ambient learning you absorb when you overhear a senior engineer debug a hairy problem.`,date:'2024-03-15'},
+    {source:'linkedin',type:'post',content:`Hot take: most "10x engineer" mythology is really just "engineer with 10 years of context on this specific codebase."\n\nContext is underrated. We hire for raw ability and underinvest in transferring institutional knowledge.`,date:'2024-02-20'},
+    {source:'linkedin',type:'article',content:`On building product culture vs. engineering culture:\n\nThe dichotomy is false. The best teams I've been on didn't have a "product culture" or an "engineering culture" — they had a problem-solving culture. Engineers were obsessed with user outcomes. PMs could read a flame graph.`,date:'2024-01-10'},
+    {source:'twitter',type:'thread',content:`Thread on why I think most engineering estimates are theater:\n\nWe pretend precision creates accountability. It doesn't. It creates CYA behavior.\n\nBetter: ask for a range. Ask what would need to be true for it to take 2x longer. Make the uncertainty legible instead of hiding it in buffer.`,date:'2024-04-01'},
+    {source:'twitter',type:'tweet',content:`The best architecture decisions I've made were driven by what my team could maintain at 2am, not what was technically "optimal" at design time.`,date:'2024-03-22'},
+    {source:'twitter',type:'tweet',content:`Disagree strongly with the "move fast and break things" ethos for platform teams. You're not breaking things — you're breaking other people's things. Different incentive structure entirely.`,date:'2024-03-05'},
+    {source:'twitter',type:'thread',content:`On AI coding tools — honest take after 8 months:\n\nCopilot/Cursor genuinely 2-3x my boilerplate speed. Zero exaggeration.\n\nBut the productivity gains are unevenly distributed. Senior engineers use them to move faster. Junior engineers sometimes use them to avoid understanding what they're writing.`,date:'2024-04-10'},
+    {source:'instagram',type:'post',content:`Building in public update: shipped v2 of our internal RAG system today. The chunking strategy matters more than the embedding model. #buildinpublic #machinelearning`,date:'2024-04-05'},
+    {source:'instagram',type:'post',content:`At a crossroads moment professionally. Three years as an IC engineer and I'm being pushed toward management. The honest fear: I don't want to lose the craft.`,date:'2024-02-14'},
+    {source:'linkedin',type:'article',content:`What I got wrong about technical debt:\n\nI used to think tech debt was always a failure of discipline. Now I think most tech debt is deferred decisions — you didn't have enough information to make the right call, so you made a reversible one.\n\nMy heuristic: every shortcut should have a named owner and a review date.`,date:'2023-12-01'},
+    {source:'twitter',type:'tweet',content:`Leadership is mostly the art of creating conditions for good decisions, not making all the decisions yourself. Took me an embarrassingly long time to internalize this.`,date:'2024-01-30'},
+    {source:'linkedin',type:'post',content:`Counterintuitive thing I've noticed: the engineers who worry most about being "replaceable by AI" are often the ones doing the most replaceable work. The skill to cultivate isn't coding. It's knowing what to build and why.`,date:'2024-04-08'},
+  ];
+  posts.forEach(p=>{
+    const fl=new File([JSON.stringify(p)],`demo_${p.source}.json`,{type:'application/json'});
+    fl._demoData=p;
+    state.files[p.source].push(fl);
+  });
+  ['linkedin','twitter','instagram'].forEach(renderFileList);
+  updateIngestBtn();
+  alert('Demo data loaded! Click "Embed + Index All Sources" to continue.');
+}
+
+// ---- INGEST ----
+
+async function runIngest(){
+  state.ingesting=true;state.chunks=[];state.embeddings=[];
+  updateIngestBtn();
+  const pb=document.getElementById('progress-bar');
+  const pf=document.getElementById('progress-fill');
+  const pl=document.getElementById('progress-label');
+  pb.style.display='block';pl.style.display='block';
+  const setProgress=(p,label)=>{pf.style.width=(p*100)+'%';pl.textContent=label};
+  setProgress(0,'Parsing files...');
+  let rawItems=[];
+  for(const [platform,files] of Object.entries(state.files)){
+    for(const f of files){
+      let items=[];
+      if(f._demoData) items=[f._demoData];
+      else if(platform==='linkedin') items=await parseLinkedIn(f);
+      else if(platform==='twitter') items=await parseTwitter(f);
+      else if(platform==='instagram') items=await parseInstagram(f);
+      rawItems.push(...items);
+    }
+  }
+  setProgress(0.2,'Chunking + deduplicating...');
+  let allChunks=[];
+  rawItems.forEach(item=>allChunks.push(...chunkContent(item)));
+  allChunks=deduplicateChunks(allChunks);
+  setProgress(0.3,'Embedding chunks...');
+  const embeds=await embedChunks(allChunks,(p)=>{
+    setProgress(0.3+p*0.65,`Embedding ${Math.round(p*allChunks.length)}/${allChunks.length} chunks...`);
+  });
+  state.chunks=allChunks;state.embeddings=embeds;
+  setProgress(1,`Done! Indexed ${allChunks.length} chunks from ${rawItems.length} items ✓`);
+  setTimeout(()=>{pb.style.display='none';pl.style.display='none';},3000);
+  state.ingesting=false;updateIngestBtn();
+  switchTab('kb');
+}
+
+// ---- KB VIEW ----
+
+function renderKB(){
+  const sources=[...new Set(state.chunks.map(c=>c.source))];
+  document.getElementById('stat-chunks').textContent=state.chunks.length;
+  document.getElementById('stat-sources').textContent=sources.length;
+  document.getElementById('stat-dims').textContent=state.embeddings[0]?state.embeddings[0].length:0;
+  const el=document.getElementById('kb-chunks');
+  if(state.chunks.length===0){el.innerHTML='<div class="no-kb">No data ingested yet.</div>';return;}
+  el.innerHTML=state.chunks.slice(0,20).map((c,i)=>`
+    <div class="chunk-card">
+      <div class="chunk-top">
+        <span class="chunk-src ${c.source}">${c.source} · ${c.type}</span>
+        <span style="font-size:10px;color:var(--muted)">${Math.ceil(c.text.split(' ').length)} words</span>
+      </div>
+      <div class="chunk-text">${c.text.slice(0,200)}${c.text.length>200?'…':''}</div>
+      <div class="chunk-meta">${c.date?`<span>${c.date}</span>`:''}</div>
+    </div>`).join('')+(state.chunks.length>20?`<div style="text-align:center;color:var(--muted);font-size:11px;padding:12px">...and ${state.chunks.length-20} more chunks</div>`:'');
+}
+
+// ---- CHAT ----
+
+function sendSuggestion(text){document.getElementById('chat-input').value=text;sendMessage();}
+function handleKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage();}}
+
+async function sendMessage(){
+  const input=document.getElementById('chat-input');
+  const text=input.value.trim();
+  if(!text) return;
+  input.value='';
+  const empty=document.getElementById('chat-empty');
+  if(empty) empty.remove();
+  appendMsg('user',text,[]);
+  const typing=appendTyping();
+  document.getElementById('send-btn').disabled=true;
+  let answer='',citations=[];
+  if(state.chunks.length===0){
+    answer='No knowledge base loaded. Please go to the Ingest tab and load your social media exports first.';
+  } else {
+    const qVec=deterministicEmbed(text);
+    const topK=retrieveTopK(qVec,5);
+    citations=topK;
+    const context=topK.map((c,i)=>`[${i+1}] (${c.source}/${c.type}): ${c.text}`).join('\n\n');
+    try{
+      const resp=await fetch('https://api.anthropic.com/v1/messages',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','x-api-key':ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},
+        body:JSON.stringify({
+          model:'claude-sonnet-4-20250514',
+          max_tokens:600,
+          system:`You are an AI assistant that answers questions about a specific person based on their social media posts and writing. Answer ONLY from the provided context chunks. Cite sources using [1], [2] etc. Be concise and direct.`,
+          messages:[...state.chatHistory.slice(-6),{role:'user',content:`Question: ${text}\n\nContext:\n${context}`}]
+        })
+      });
+      const data=await resp.json();
+      answer=data.content&&data.content[0]&&data.content[0].text||'Could not generate response.';
+      state.chatHistory.push({role:'user',content:text},{role:'assistant',content:answer});
+    } catch(e){answer='API error: '+e.message;}
+  }
+  typing.remove();
+  appendMsg('assistant',answer,citations);
+  document.getElementById('send-btn').disabled=false;
+}
+
+function appendMsg(role,text,citations){
+  const wrap=document.getElementById('chat-messages');
+  const div=document.createElement('div');
+  div.className=`msg ${role}`;
+  let citeHTML='';
+  if(citations&&citations.length>0){
+    citeHTML=`<div class="citations">${citations.map((c,i)=>`<span class="cite-chip"><span class="cite-src ${c.source}">[${i+1}] ${c.source}/${c.type}</span></span>`).join('')}</div>`;
+  }
+  div.innerHTML=`<div class="msg-label">${role==='user'?'you':'persona · rag'}</div><div class="msg-bubble">${text.replace(/\n/g,'<br>')}</div>${citeHTML}`;
+  wrap.appendChild(div);
+  wrap.scrollTop=wrap.scrollHeight;
+  return div;
+}
+
+function appendTyping(){
+  const wrap=document.getElementById('chat-messages');
+  const div=document.createElement('div');
+  div.className='msg assistant';
+  div.innerHTML=`<div class="msg-label">persona · rag</div><div class="typing"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`;
+  wrap.appendChild(div);
+  wrap.scrollTop=wrap.scrollHeight;
+  return div;
+}
+</script>
+</body>
+</html>
