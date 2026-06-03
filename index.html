@@ -206,7 +206,8 @@ body{font-family:'Courier New',monospace;background:#0a0a0a;color:#f0f0f0;height
 </div>
 
 <script>
-const ANTHROPIC_API_KEY = 'YOUR_ANTHROPIC_API_KEY_HERE'; // Replace with your key
+// ⚠️ PASTE YOUR NEW OPENAI KEY HERE (revoke the old one first!)
+const OPENAI_API_KEY = 'YOUR_NEW_OPENAI_API_KEY_HERE';
 
 const state = {
   files: {linkedin:[],twitter:[],instagram:[]},
@@ -395,9 +396,32 @@ function deduplicateChunks(chunks){
   });
 }
 
-// ---- EMBEDDING ----
+// ---- EMBEDDING (Real OpenAI text-embedding-3-small) ----
 
-function deterministicEmbed(text){
+async function embedText(text){
+  try{
+    const resp=await fetch('https://api.openai.com/v1/embeddings',{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'Authorization':'Bearer '+OPENAI_API_KEY
+      },
+      body:JSON.stringify({
+        model:'text-embedding-3-small',
+        input:text.slice(0,500)
+      })
+    });
+    const data=await resp.json();
+    if(data.data&&data.data[0]&&data.data[0].embedding) return data.data[0].embedding;
+    console.warn('Embedding API error:',data);
+    return fallbackEmbed(text);
+  } catch(e){
+    console.warn('Embedding failed, using fallback:',e);
+    return fallbackEmbed(text);
+  }
+}
+
+function fallbackEmbed(text){
   const vec=new Array(32).fill(0);
   const words=text.toLowerCase().split(/\W+/);
   words.forEach((w,i)=>{
@@ -408,12 +432,15 @@ function deterministicEmbed(text){
 }
 
 async function embedChunks(chunks,progressCb){
+  const BATCH=10;
   const allEmbeds=[];
-  for(let i=0;i<chunks.length;i++){
-    allEmbeds.push(deterministicEmbed(chunks[i].text));
-    if(i%5===0) progressCb(i/chunks.length);
+  for(let i=0;i<chunks.length;i+=BATCH){
+    const batch=chunks.slice(i,i+BATCH);
+    const batchEmbeds=await Promise.all(batch.map(c=>embedText(c.text)));
+    allEmbeds.push(...batchEmbeds);
+    progressCb(Math.min(1,(i+BATCH)/chunks.length));
+    await new Promise(r=>setTimeout(r,200));
   }
-  progressCb(1);
   return allEmbeds;
 }
 
@@ -483,7 +510,7 @@ async function runIngest(){
   let allChunks=[];
   rawItems.forEach(item=>allChunks.push(...chunkContent(item)));
   allChunks=deduplicateChunks(allChunks);
-  setProgress(0.3,'Embedding chunks...');
+  setProgress(0.3,'Embedding with OpenAI text-embedding-3-small...');
   const embeds=await embedChunks(allChunks,(p)=>{
     setProgress(0.3+p*0.65,`Embedding ${Math.round(p*allChunks.length)}/${allChunks.length} chunks...`);
   });
@@ -514,7 +541,7 @@ function renderKB(){
     </div>`).join('')+(state.chunks.length>20?`<div style="text-align:center;color:var(--muted);font-size:11px;padding:12px">...and ${state.chunks.length-20} more chunks</div>`:'');
 }
 
-// ---- CHAT ----
+// ---- CHAT (Real OpenAI GPT-4o-mini) ----
 
 function sendSuggestion(text){document.getElementById('chat-input').value=text;sendMessage();}
 function handleKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage();}}
@@ -533,23 +560,29 @@ async function sendMessage(){
   if(state.chunks.length===0){
     answer='No knowledge base loaded. Please go to the Ingest tab and load your social media exports first.';
   } else {
-    const qVec=deterministicEmbed(text);
+    const qVec=await embedText(text);
     const topK=retrieveTopK(qVec,5);
     citations=topK;
     const context=topK.map((c,i)=>`[${i+1}] (${c.source}/${c.type}): ${c.text}`).join('\n\n');
     try{
-      const resp=await fetch('https://api.anthropic.com/v1/messages',{
+      const resp=await fetch('https://api.openai.com/v1/chat/completions',{
         method:'POST',
-        headers:{'Content-Type':'application/json','x-api-key':ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},
+        headers:{
+          'Content-Type':'application/json',
+          'Authorization':'Bearer '+OPENAI_API_KEY
+        },
         body:JSON.stringify({
-          model:'claude-sonnet-4-20250514',
+          model:'gpt-4o-mini',
           max_tokens:600,
-          system:`You are an AI assistant that answers questions about a specific person based on their social media posts and writing. Answer ONLY from the provided context chunks. Cite sources using [1], [2] etc. Be concise and direct.`,
-          messages:[...state.chatHistory.slice(-6),{role:'user',content:`Question: ${text}\n\nContext:\n${context}`}]
+          messages:[
+            {role:'system',content:'You are an AI assistant that answers questions about a specific person based on their social media posts and writing. Answer ONLY from the provided context chunks. Cite sources using [1], [2] etc. Be concise and direct. If the context does not contain relevant information, say so clearly.'},
+            ...state.chatHistory.slice(-6),
+            {role:'user',content:`Question: ${text}\n\nContext chunks:\n${context}`}
+          ]
         })
       });
       const data=await resp.json();
-      answer=data.content&&data.content[0]&&data.content[0].text||'Could not generate response.';
+      answer=data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content||'Could not generate response.';
       state.chatHistory.push({role:'user',content:text},{role:'assistant',content:answer});
     } catch(e){answer='API error: '+e.message;}
   }
